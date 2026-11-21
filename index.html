@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Muse Chat</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+    background: #e9edf2;
+    color: #1c2430;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  /* ===== Header ===== */
+  .header {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    padding-top: calc(10px + env(safe-area-inset-top));
+    background: #ffffff;
+    border-bottom: 1px solid #d8dee8;
+    z-index: 10;
+  }
+  .avatar {
+    width: 38px; height: 38px;
+    border-radius: 50%;
+    background: #0e7c86;
+    color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 19px;
+    flex: 0 0 auto;
+  }
+  .avatar.small { width: 28px; height: 28px; font-size: 14px; }
+  .header-name { font-size: 17px; font-weight: 700; line-height: 1.2; }
+  .header-sub { font-size: 11.5px; color: #7a8699; line-height: 1.3; }
+  .refresh-btn {
+    margin-left: auto;
+    flex: 0 0 auto;
+    border: 1px solid #c9d2df;
+    background: #f6f8fb;
+    color: #0e7c86;
+    font-size: 13px;
+    font-weight: 700;
+    border-radius: 16px;
+    padding: 7px 12px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .refresh-btn:disabled { color: #97a2b3; cursor: default; }
+
+  /* ===== Thread ===== */
+  .thread {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 14px 12px 10px;
+    width: 100%;
+    max-width: 640px;
+    margin: 0 auto;
+  }
+  .notice {
+    background: #fff8e1;
+    border: 1px solid #f0dfa8;
+    color: #6d5b12;
+    font-size: 12.5px;
+    line-height: 1.55;
+    border-radius: 10px;
+    padding: 9px 11px;
+    margin-bottom: 14px;
+  }
+  .empty {
+    text-align: center;
+    color: #8a96a8;
+    font-size: 13px;
+    margin-top: 28px;
+    line-height: 1.7;
+  }
+  .row {
+    display: flex;
+    align-items: flex-end;
+    margin-bottom: 12px;
+    max-width: 100%;
+  }
+  .row.me { justify-content: flex-end; }
+  .row .meta {
+    font-size: 10.5px;
+    color: #8a96a8;
+    white-space: nowrap;
+    padding-bottom: 2px;
+  }
+  .row.me .meta { margin-right: 6px; text-align: right; }
+  .row.muse .meta { margin-left: 6px; }
+  .bubble {
+    max-width: 74%;
+    padding: 9px 12px;
+    border-radius: 18px;
+    font-size: 15px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  .row.me .bubble {
+    background: #0e7c86;
+    color: #fff;
+    border-bottom-right-radius: 4px;
+  }
+  .row.muse .bubble {
+    background: #ffffff;
+    border: 1px solid #d8dee8;
+    border-bottom-left-radius: 4px;
+    margin-left: 6px;
+  }
+  .bubble.pending { opacity: 0.55; }
+  .status-line {
+    font-size: 10.5px;
+    color: #8a96a8;
+    text-align: right;
+    margin: -8px 2px 10px 0;
+  }
+  .status-line.error { color: #c0392b; }
+
+  /* ===== Composer ===== */
+  .composer {
+    flex: 0 0 auto;
+    background: #ffffff;
+    border-top: 1px solid #d8dee8;
+    padding: 8px 10px;
+    padding-bottom: calc(8px + env(safe-area-inset-bottom));
+  }
+  .composer-inner {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    max-width: 640px;
+    margin: 0 auto;
+    width: 100%;
+  }
+  textarea {
+    flex: 1 1 auto;
+    min-width: 0;
+    resize: none;
+    border: 1px solid #c9d2df;
+    border-radius: 20px;
+    padding: 10px 13px;
+    font-size: 16px; /* 16px以上で iOS の自動ズームを防ぐ */
+    line-height: 1.4;
+    max-height: 110px;
+    font-family: inherit;
+    background: #f6f8fb;
+    outline: none;
+  }
+  textarea:focus { border-color: #0e7c86; background: #fff; }
+  .send-btn {
+    flex: 0 0 auto;
+    width: 44px; height: 44px;
+    border: none;
+    border-radius: 50%;
+    background: #0e7c86;
+    color: #fff;
+    font-size: 18px;
+    cursor: pointer;
+  }
+  .send-btn:disabled { background: #b9c4d2; cursor: default; }
+  .fallback {
+    display: none;
+    max-width: 640px;
+    margin: 8px auto 0;
+    font-size: 13px;
+    line-height: 1.5;
+    color: #c0392b;
+  }
+  .fallback a {
+    display: inline-block;
+    margin-top: 4px;
+    color: #0e7c86;
+    font-weight: 700;
+  }
+  .foot-note {
+    text-align: center;
+    font-size: 10.5px;
+    color: #97a2b3;
+    padding: 5px 10px 2px;
+    line-height: 1.5;
+  }
+</style>
+</head>
+<body>
+
+  <div class="header">
+    <div class="avatar">🎧</div>
+    <div>
+      <div class="header-name">Muse</div>
+      <div class="header-sub">iPhone から送れるチャット</div>
+    </div>
+    <button class="refresh-btn" id="refreshBtn" type="button">↻ 更新</button>
+  </div>
+
+  <div class="thread" id="thread">
+    <div class="notice">📩 ここから送ったメッセージは Muse に届き、Muse からの返信もこのページに表示されます。返信がほしいときは、本文に「返信して」と書いてください。返信が反映されるまで、時間がかかる場合があります。</div>
+    <div class="empty" id="emptyMsg">まだメッセージがありません。<br>下の入力欄から送ってみてください。</div>
+  </div>
+
+  <div class="composer">
+    <div class="composer-inner">
+      <textarea id="input" rows="1" placeholder="メッセージを入力"></textarea>
+      <button class="send-btn" id="sendBtn" type="button" aria-label="送信">➤</button>
+    </div>
+    <div class="fallback" id="fallback">
+      <span id="fallbackText">送信できませんでした。</span><br>
+      <a id="mailtoLink" href="#">✉️ メールアプリで送る</a>
+    </div>
+    <div class="foot-note">送信したメッセージはこの端末の中にだけ保存されます</div>
+  </div>
+
+<script>
+(function () {
+  "use strict";
+
+  var STORAGE_KEY = "muse_chat_web_messages_v1";
+  var REPLIES_KEY = "muse_chat_web_replies_v1";
+  var SEQ_KEY = "muse_chat_web_seq_v1";
+  var ENDPOINT = "https://formsubmit.co/ajax/watasora210@muse.ai";
+  var SUBJECT_MARKER = "[Muse Chat Web]";
+  var REPLIES_URL = "replies.json";
+  var REFRESH_INTERVAL_MS = 60 * 1000;
+
+  var threadEl = document.getElementById("thread");
+  var emptyEl = document.getElementById("emptyMsg");
+  var inputEl = document.getElementById("input");
+  var sendBtn = document.getElementById("sendBtn");
+  var refreshBtn = document.getElementById("refreshBtn");
+  var fallbackEl = document.getElementById("fallback");
+  var fallbackTextEl = document.getElementById("fallbackText");
+  var mailtoLinkEl = document.getElementById("mailtoLink");
+
+  var sending = false;
+  var fetchingReplies = false;
+
+  function isArray(v) {
+    return Object.prototype.toString.call(v) === "[object Array]";
+  }
+
+  /* ===== 自分の送信メッセージ ===== */
+
+  function loadMessages() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return [];
+      var arr = JSON.parse(raw);
+      return isArray(arr) ? arr : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveMessages(list) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+    } catch (e) { /* 保存できなくても送信自体は続行する */ }
+  }
+
+  function nextMessageId() {
+    var seq = 0;
+    try {
+      seq = parseInt(localStorage.getItem(SEQ_KEY) || "0", 10);
+      if (isNaN(seq) || seq < 0) seq = 0;
+      seq += 1;
+      localStorage.setItem(SEQ_KEY, String(seq));
+    } catch (e) {
+      seq = Math.floor(Math.random() * 100000);
+    }
+    return "m" + new Date().getTime() + "-" + seq;
+  }
+
+  function updateMessageStatus(id, at, text, status) {
+    var cur = loadMessages();
+    for (var i = cur.length - 1; i >= 0; i--) {
+      var match = id ? (cur[i].id === id)
+                     : (cur[i].at === at && cur[i].text === text);
+      if (match) {
+        cur[i].status = status;
+        break;
+      }
+    }
+    saveMessages(cur);
+  }
+
+  /* ===== Muse の返信（replies.json + キャッシュ） ===== */
+
+  function loadRepliesCache() {
+    try {
+      var raw = localStorage.getItem(REPLIES_KEY);
+      if (!raw) return [];
+      var arr = JSON.parse(raw);
+      return isArray(arr) ? arr : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveRepliesCache(list) {
+    try {
+      localStorage.setItem(REPLIES_KEY, JSON.stringify(list));
+    } catch (e) { /* キャッシュできなくても表示は続行する */ }
+  }
+
+  function mergeReplies(base, incoming) {
+    var seen = {};
+    var out = [];
+    var all = base.concat(incoming);
+    for (var i = 0; i < all.length; i++) {
+      var r = all[i];
+      if (!r || typeof r.text !== "string") continue;
+      var key = r.id ? ("id:" + r.id) : ("t:" + r.at + ":" + r.text);
+      if (seen[key]) continue;
+      seen[key] = true;
+      out.push(r);
+    }
+    return out;
+  }
+
+  function fetchReplies() {
+    if (fetchingReplies) return;
+    fetchingReplies = true;
+    refreshBtn.disabled = true;
+
+    fetch(REPLIES_URL + "?_=" + new Date().getTime(), {
+      method: "GET",
+      headers: { "Accept": "application/json" }
+    }).then(function (res) {
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      return res.json();
+    }).then(function (data) {
+      var incoming = (data && isArray(data.replies)) ? data.replies : [];
+      var merged = mergeReplies(loadRepliesCache(), incoming);
+      saveRepliesCache(merged);
+      fetchingReplies = false;
+      refreshBtn.disabled = false;
+      renderAll();
+    }).catch(function () {
+      // 取得失敗・オフライン時はキャッシュのまま表示する
+      fetchingReplies = false;
+      refreshBtn.disabled = false;
+      renderAll();
+    });
+  }
+
+  /* ===== 表示 ===== */
+
+  function pad2(n) { return (n < 10 ? "0" : "") + n; }
+
+  function formatTime(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    var now = new Date();
+    var sameDay = d.getFullYear() === now.getFullYear() &&
+                  d.getMonth() === now.getMonth() &&
+                  d.getDate() === now.getDate();
+    var hm = pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+    if (sameDay) return hm;
+    return (d.getMonth() + 1) + "/" + d.getDate() + " " + hm;
+  }
+
+  function scrollToBottom() {
+    threadEl.scrollTop = threadEl.scrollHeight;
+  }
+
+  function appendMyBubble(msg) {
+    var row = document.createElement("div");
+    row.className = "row me";
+
+    var meta = document.createElement("div");
+    meta.className = "meta";
+    meta.textContent = formatTime(msg.at);
+
+    var bubble = document.createElement("div");
+    bubble.className = "bubble" + (msg.status === "sending" ? " pending" : "");
+    bubble.textContent = msg.text;
+
+    row.appendChild(meta);
+    row.appendChild(bubble);
+    threadEl.appendChild(row);
+
+    if (msg.status === "error") {
+      var st = document.createElement("div");
+      st.className = "status-line error";
+      st.textContent = "送信できませんでした";
+      threadEl.appendChild(st);
+    }
+  }
+
+  function appendReplyBubble(reply) {
+    var row = document.createElement("div");
+    row.className = "row muse";
+
+    var avatar = document.createElement("div");
+    avatar.className = "avatar small";
+    avatar.textContent = "🎧";
+
+    var bubble = document.createElement("div");
+    bubble.className = "bubble";
+    bubble.textContent = reply.text;
+
+    var meta = document.createElement("div");
+    meta.className = "meta";
+    meta.textContent = formatTime(reply.at);
+
+    row.appendChild(avatar);
+    row.appendChild(bubble);
+    row.appendChild(meta);
+    threadEl.appendChild(row);
+  }
+
+  function renderAll() {
+    var messages = loadMessages();
+    var replies = loadRepliesCache();
+
+    // 自分の送信と Muse の返信を時系列にマージ
+    var items = [];
+    var i;
+    for (i = 0; i < messages.length; i++) {
+      items.push({ kind: "me", at: messages[i].at, data: messages[i], ord: i });
+    }
+    for (i = 0; i < replies.length; i++) {
+      items.push({ kind: "muse", at: replies[i].at, data: replies[i], ord: 1000000 + i });
+    }
+    items.sort(function (a, b) {
+      var ta = new Date(a.at).getTime();
+      var tb = new Date(b.at).getTime();
+      if (isNaN(ta)) ta = 0;
+      if (isNaN(tb)) tb = 0;
+      if (ta !== tb) return ta - tb;
+      return a.ord - b.ord;
+    });
+
+    // 既存の吹き出しを消してから描き直す（notice / empty は残す）
+    var nodes = threadEl.querySelectorAll(".row, .status-line");
+    for (i = 0; i < nodes.length; i++) {
+      threadEl.removeChild(nodes[i]);
+    }
+    emptyEl.style.display = items.length ? "none" : "block";
+    for (i = 0; i < items.length; i++) {
+      if (items[i].kind === "me") {
+        appendMyBubble(items[i].data);
+      } else {
+        appendReplyBubble(items[i].data);
+      }
+    }
+    scrollToBottom();
+  }
+
+  /* ===== 送信 ===== */
+
+  function autoGrow() {
+    inputEl.style.height = "auto";
+    inputEl.style.height = Math.min(inputEl.scrollHeight, 110) + "px";
+  }
+
+  function buildMailto(text) {
+    var subject = SUBJECT_MARKER + " iPhoneからのメッセージ";
+    return "mailto:watasora210@muse.ai" +
+      "?subject=" + encodeURIComponent(subject) +
+      "&body=" + encodeURIComponent(text);
+  }
+
+  function showFallback(text, message) {
+    fallbackTextEl.textContent = message || "送信できませんでした。通信状態を確認するか、メールアプリから送ってください。";
+    mailtoLinkEl.setAttribute("href", buildMailto(text));
+    fallbackEl.style.display = "block";
+  }
+
+  function hideFallback() {
+    fallbackEl.style.display = "none";
+  }
+
+  function setSending(flag) {
+    sending = flag;
+    sendBtn.disabled = flag;
+  }
+
+  function send() {
+    if (sending) return;
+    var text = inputEl.value.replace(/^\s+|\s+$/g, "");
+    if (!text) return;
+
+    hideFallback();
+    setSending(true);
+
+    var msg = {
+      id: nextMessageId(),
+      text: text,
+      at: new Date().toISOString(),
+      status: "sending"
+    };
+    var list = loadMessages();
+    list.push(msg);
+    saveMessages(list);
+    renderAll();
+    inputEl.value = "";
+    autoGrow();
+
+    var subject = SUBJECT_MARKER + " iPhoneからのメッセージ";
+    var payload = {
+      _subject: subject,
+      // 返信と紐付けられるよう、本文末尾と専用フィールドの両方に message-id を含める
+      message: text + "\n\n[message-id: " + msg.id + "]",
+      message_id: msg.id,
+      _template: "box",
+      _captcha: "false"
+    };
+
+    fetch(ENDPOINT, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+      },
+      body: JSON.stringify(payload)
+    }).then(function (res) {
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      return res.json().catch(function () { return {}; });
+    }).then(function () {
+      updateMessageStatus(msg.id, msg.at, msg.text, "sent");
+      renderAll();
+      setSending(false);
+    }).catch(function () {
+      updateMessageStatus(msg.id, msg.at, msg.text, "error");
+      renderAll();
+      showFallback(text);
+      setSending(false);
+    });
+  }
+
+  sendBtn.addEventListener("click", send);
+  refreshBtn.addEventListener("click", fetchReplies);
+  inputEl.addEventListener("input", autoGrow);
+  inputEl.addEventListener("keydown", function (e) {
+    // Enter単体では送信しない（誤送信防止）。送信はボタンで行う。
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      send();
+    }
+  });
+
+  renderAll();
+  fetchReplies();
+  setInterval(fetchReplies, REFRESH_INTERVAL_MS);
+})();
+</script>
+</body>
+</html>
