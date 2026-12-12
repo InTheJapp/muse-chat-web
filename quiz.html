@@ -62,7 +62,7 @@
 </head>
 <body>
 <h1>地歴 暗記クイズ</h1>
-<div class="ver">v<span id="verLabel">1.1.0</span></div>
+<div class="ver">v<span id="verLabel">1.2.0</span></div>
 <div id="updateBar">新しいバージョンがあるで。タップで更新</div>
 
 <div class="modes">
@@ -85,6 +85,9 @@
   <button id="nextBtn">次の問題</button>
 </div>
 <div class="row">
+  <button id="seqBtn">問題順に解く（1番から）</button>
+</div>
+<div class="row">
   <button id="wrongBtn">間違えた問題だけ</button>
   <button id="listBtn">語呂一覧</button>
 </div>
@@ -98,7 +101,7 @@
 </div>
 
 <script>
-var VERSION = "1.1.0";
+var VERSION = "1.2.0";
 var DATA = [
   {
     name: "地歴（3年）",
@@ -113,7 +116,9 @@ var DATA = [
     keywords: ["講武所（安政の改革）","日米和親条約と老中","将軍継嗣・一橋派","幕府の政策 X・Y","1862年の攘夷事件","攘夷決行の年 空欄6","生野の変 空欄7","天狗党の乱 空欄8","池田屋事件 空欄9","禁門の変 空欄10","薩摩藩の不満 空欄A","高杉晋作と奇兵隊 空欄B","薩長連合の人物","薩英戦争 空欄C","将軍・家茂 空欄D","孝明天皇と和宮 空欄E","社会情勢メモ1・2","フランス公使 空欄F","岩倉具視 空欄G","大政奉還から約何か月 空欄H","議定 空欄I","鳥羽・伏見 空欄J","江戸城無血開城 空欄K","彰義隊 空欄L","仙台藩 空欄M","会津藩と藩主 空欄N","函館 空欄O","史料A 五箇条の御誓文メモ","史料B 五榜の掲示メモ","史料C 政体書メモ","史料D 徴兵令メモ","史料E 地租改正 空欄い・う","史料F 四民平等メモ","史料G 廃藩置県メモ","学制・教育令 空欄a・b・d・e","自由主義の国 空欄c","就学率グラフ X・Y","義務教育制度の内容","教育勅語の起草者 空欄g・h","民間の大学・設立者","電信・鉄道・郵便の順","工部省と人物","富岡製糸場の技術","引き継いでいない官営事業","北海道開拓・クラーク","引用の必要性 X・Y","引用の仕方 X・Y","情報収集 X・Y","出典明示の方式","参考文献の書き方 X・Y"]
   }
 ];
-var mode = 0;           // 0=地歴 1=発展 2=ミックス
+var mode = 0;
+var seq = false;
+var seqPos = 0;           // 0=地歴 1=発展 2=ミックス
 var wrongOnly = false;
 var wrongs = {};        // "subj-q" -> true
 var cur = null;         // {s: subject index, q: 1-50}
@@ -125,7 +130,18 @@ function answerOf(s, q) {
   var c = DATA[s].chunks[Math.floor((q - 1) / 5)];
   return parseInt(c.charAt((q - 1) % 5), 10);
 }
+function seqList() {
+  var subjects = mode === 2 ? [0, 1] : [mode];
+  var list = [];
+  for (var i = 0; i < subjects.length; i++)
+    for (var q = 1; q <= 50; q++) list.push({ s: subjects[i], q: q });
+  return list;
+}
 function pickQuestion() {
+  if (seq) {
+    var list = seqList();
+    return seqPos < list.length ? list[seqPos] : null;
+  }
   var pool = [];
   var subjects = mode === 2 ? [0, 1] : [mode];
   for (var i = 0; i < subjects.length; i++) {
@@ -149,7 +165,8 @@ function showQuestion() {
   if (!cur) {
     $("subj").textContent = "";
     $("qnum").textContent = "なし";
-    $("result").textContent = wrongOnly ? "間違えた問題はないで" : "";
+    $("result").textContent = seq ? "おわり！ 正解 " + correct + " / " + total + "。「問題順」を押し直すと最初から" :
+      (wrongOnly ? "間違えた問題はないで" : "");
     return;
   }
   $("subj").textContent = DATA[cur.s].name;
@@ -157,7 +174,8 @@ function showQuestion() {
   updateScore();
 }
 function updateScore() {
-  $("score").textContent = "正解 " + correct + " / " + total +
+  $("score").textContent = (seq ? (Math.min(seqPos + 1, seqList().length)) + " / " + seqList().length + "問目　" : "") +
+    "正解 " + correct + " / " + total +
     (streak >= 2 ? "　" + streak + "連続正解中" : "") +
     "　間違い残り " + Object.keys(wrongs).length + "問";
 }
@@ -180,11 +198,13 @@ function onAnswer(n, btn) {
     $("result").textContent = "不正解… 正解は" + "①②③④⑤⑥".charAt(ans - 1) +
       "（「" + DATA[cur.s].goro[chunkIdx] + "」の" + pos + "つ目）";
   }
+  if (seq) seqPos++;
   updateScore();
-  setTimeout(showQuestion, n === ans ? 700 : 1800);
+  setTimeout(showQuestion, seq ? (n === ans ? 350 : 1400) : (n === ans ? 700 : 1800));
 }
 function setMode(m) {
   mode = m;
+  seqPos = 0;
   for (var i = 0; i < 3; i++) $("m" + i).className = i === m ? "on" : "";
   showQuestion();
 }
@@ -225,7 +245,20 @@ $("hintBtn").onclick = function () {
     "ヒント：" + (chunkIdx * 5 + 1) + "〜" + (chunkIdx * 5 + 5) +
     "の塊「" + DATA[cur.s].goro[chunkIdx] + "」の" + pos + "つ目";
 };
-$("nextBtn").onclick = showQuestion;
+$("nextBtn").onclick = function () { if (seq) seqPos++; showQuestion(); };
+$("seqBtn").onclick = function () {
+  if (seq && seqPos === 0) {
+    seq = false;
+    $("seqBtn").textContent = "問題順に解く（1番から）";
+  } else {
+    seq = true;
+    seqPos = 0;
+    wrongOnly = false;
+    $("wrongBtn").textContent = "間違えた問題だけ";
+    $("seqBtn").textContent = "問題順モード中（タップで最初から、1番でタップすると解除）";
+  }
+  showQuestion();
+};
 $("wrongBtn").onclick = function () {
   wrongOnly = !wrongOnly;
   $("wrongBtn").textContent = wrongOnly ? "全問題に戻る" : "間違えた問題だけ";
